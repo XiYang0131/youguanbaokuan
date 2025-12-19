@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Zero-Gravity YouTube Explorer</title>
+    <!-- Matter.js Physics Engine -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <style>
+        /* =========================================
+           1. Global Styles & Reset
+           ========================================= */
+        :root {
+            /* Dark Mode (Default) */
+            --bg-color: #1a1a1a;
+            --text-primary: #ffffff;
+            --text-secondary: #b3b3b3;
+            --accent-color: #ff0000;
+            --card-bg: #2a2a2a;
+            --glass-bg: rgba(42, 42, 42, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --input-bg: rgba(0, 0, 0, 0.2);
+            --viral-badge: linear-gradient(135deg, #FFD700, #FFaa00);
+            --font-main: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body.light-mode {
+            /* Light Mode Overrides */
+            --bg-color: #f0f2f5;
+            --text-primary: #1f1f1f;
+            --text-secondary: #606060;
+            --accent-color: #ff0000;
+            --card-bg: #ffffff;
+            --glass-bg: rgba(255, 255, 255, 0.85);
+            /* Frosty white */
+            --glass-border: rgba(0, 0, 0, 0.1);
+            --input-bg: rgba(255, 255, 255, 0.5);
+            --viral-badge: linear-gradient(135deg, #FFD700, #FFaa00);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: var(--font-main);
+            overflow: hidden;
+            /* Flex layout for vertical structure */
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+            position: relative;
+        }
+
+        /* =========================================
+           2. Control Panel (Glassmorphism)
+           ========================================= */
+        #control-panel {
+            /* Changed from absolute to relative block */
+            position: relative;
+            top: 0;
+            left: 0;
+            transform: none;
+            z-index: 1000;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--glass-border);
+            padding: 20px;
+            /* Vertical layout stack */
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 900px;
+            /* Limit width */
+            margin: 0 auto;
+            /* Center */
+        }
+
+        .panel-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .config-block {
+            background: var(--input-bg);
+            padding: 8px 16px;
+            border-radius: 12px;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            border: 1px solid var(--glass-border);
+        }
+
+        .config-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* Search Row Specifics */
+        .search-row {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+
+        #search-input {
+            flex: 1;
+            /* Take available space */
+            font-size: 16px;
+            padding: 10px 16px;
+        }
+
+        #search-btn {
+            white-space: nowrap;
+            padding: 0 30px;
+            font-size: 16px;
+        }
+
+        /* Filter Row Specifics */
+        .filter-row {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+            /* Allow wrap on mobile */
+        }
+
+        .filter-row .input-group {
+            flex: 1;
+            min-width: 140px;
+        }
+
+        .filter-row select {
+            width: 100%;
+        }
+
+        input,
+        select {
+            background: var(--input-bg);
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+            padding: 8px 12px;
+            border-radius: 8px;
+            outline: none;
+            font-size: 14px;
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+
+        input:focus,
+        select:focus {
+            border-color: var(--text-secondary);
+        }
+
+        /* Fix: Ensure dropdown options have solid background to avoid White-on-White issues */
+        select option {
+            background-color: var(--card-bg);
+            /* Dark in dark mode, White in light mode */
+            color: var(--text-primary);
+        }
+
+        button#search-btn {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+        }
+
+        button#search-btn:active {
+            transform: scale(0.96);
+        }
+
+        button#search-btn:hover {
+            opacity: 0.9;
+        }
+
+        /* =========================================
+           3. World & Physics Containers
+           ========================================= */
+        #world-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            /* Behind UI */
+        }
+
+        /* The container where DOM cards live. 
+           Pointer events are crucial here. We need them to be interactive. */
+        /* Standard Grid Layout - No Physics */
+        /* Scroll Wrapper */
+        #scroll-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            /* Center content */
+            z-index: 10;
+        }
+
+        #cards-container {
+            position: relative;
+            width: 100%;
+            padding: 20px;
+            /* Remove scroll and flex from here, let wrapper handle it */
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+            pointer-events: auto;
+        }
+
+        .video-card {
+            position: relative;
+            /* Normal flow */
+            width: 100%;
+            /* Fill grid cell */
+            height: 280px;
+            background: var(--card-bg);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            transform: none !important;
+            /* Force override any JS transform */
+            user-select: auto;
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+        }
+
+        .video-card:hover {
+            transform: translateY(-5px) !important;
+            /* Simple hover effect */
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+        }
+
+        /* 
+           Since we removed physics, we don't need these physics specific states 
+           like .video-card:active { cursor: grabbing }
+        */
+
+        .card-thumb {
+            width: 100%;
+            height: 157px;
+            /* 16:9 approx for 280 width */
+            object-fit: cover;
+            background-color: #000;
+            pointer-events: none;
+            /* Prevent image drag behavior */
+        }
+
+        .card-info {
+            padding: 12px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            line-height: 1.3;
+        }
+
+        .card-meta {
+            font-size: 12px;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: auto;
+            /* Push to bottom */
+        }
+
+        .channel-name {
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+            display: block;
+            font-size: 12px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 2000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-size: 24px;
+            backdrop-filter: blur(5px);
+        }
+
+        .close-help {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            cursor: pointer;
+            font-size: 20px;
+            color: #aaa;
+        }
+
+        .close-help:hover {
+            color: #fff;
+        }
+
+        /* Duration Badge */
+        .duration-badge {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            background: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 2px 4px;
+            border-radius: 4px;
+            z-index: 2;
+        }
+
+        .shorts-badge {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: #ff0000;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            z-index: 2;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Shorts Mode Overrides (9:16 layout) */
+        #cards-container.shorts-mode {
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        }
+
+        #cards-container.shorts-mode .video-card {
+            height: 400px;
+        }
+
+        #cards-container.shorts-mode .card-thumb {
+            height: 355px;
+            /* ~9:16 ratio */
+        }
+
+        /* Load More Button */
+        #load-more-btn {
+            display: none;
+            /* Hidden by default */
+            margin: 20px auto;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 10px 30px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        #load-more-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Lightbox Modal */
+        #lightbox {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 3000;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        #lightbox.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .lightbox-content {
+            position: relative;
+            width: 80%;
+            max-width: 1000px;
+            aspect-ratio: 16/9;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.8);
+        }
+
+        .lightbox-content iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .lightbox-close {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            color: #fff;
+            font-size: 30px;
+            cursor: pointer;
+            z-index: 3001;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Control Panel -->
+    <div id="control-panel">
+
+        <!-- Row 1: Config (API Key) -->
+        <div class="panel-row">
+            <div class="config-block">
+                <span class="config-label">🔑 API Key:</span>
+                <input type="text" id="api-key-input" placeholder="在此粘贴 Key (自动保存)" spellcheck="false"
+                    style="width: 280px;">
+                <a href="https://console.cloud.google.com/apis/credentials" target="_blank"
+                    style="color: #4da6ff; font-size:12px; text-decoration: none; margin-left: 10px;">👉 如何获取 Key?</a>
+            </div>
+        </div>
+
+        <!-- Theme Toggle (Absolute Top Right) -->
+        <button id="theme-toggle-btn"
+            style="position: absolute; top: 20px; right: 20px; background:none; border:none; cursor:pointer; font-size:24px; z-index: 2000; transition: transform 0.2s;"
+            title="切换亮/暗模式" onmouseover="this.style.transform='scale(1.2)'"
+            onmouseout="this.style.transform='scale(1)'">
+            🌙
+        </button>
+
+        <!-- Row 2: Search Bar -->
+        <div class="search-row">
+            <input type="text" id="search-input" placeholder="输入关键词 (例如: Deep Space, Cat Funny, Python Tutorial)...">
+            <button id="search-btn">🔍 搜 索</button>
+        </div>
+
+        <!-- Row 3: Filters -->
+        <div class="filter-row">
+            <div class="input-group">
+                <select id="date-select" title="发布时间">
+                    <option value="">📅 所有时间</option>
+                    <option value="day">🌅 近一天</option>
+                    <option value="2024-01-01T00:00:00Z">今年内</option>
+                    <option value="month">本月内</option>
+                    <option value="week">本周内</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <select id="duration-select" title="视频时长">
+                    <option value="">⏱️ 所有时长</option>
+                    <option value="shorts-9-16">📱 Shorts 竖屏模式</option>
+                    <option value="short">⚡ 短视频 (&lt; 4分)</option>
+                    <option value="medium">📹 中等 (4-20分)</option>
+                    <option value="long">📼 长视频 (&gt; 20分)</option>
+                </select>
+            </div>
+
+            <div class="input-group">
+                <select id="sort-select" title="排序方式">
+                    <option value="relevance">🎯 相关度排序</option>
+                    <option value="viewCount">🔥 播放量最高</option>
+                    <option value="date">🆕 最新发布</option>
+                    <option value="rating">⭐ 评分最高</option>
+                </select>
+            </div>
+
+            <!-- New: Underdog Viral Mode -->
+            <div class="input-group"
+                style="display:flex; align-items:center; gap:5px; background:var(--glass-bg); padding:0 10px; border-radius:8px; border:1px solid var(--glass-border);">
+                <input type="checkbox" id="viral-mode-check" style="width:auto; margin:0;" title="启用低粉爆款挖掘模式">
+                <label for="viral-mode-check"
+                    style="font-size:12px; cursor:pointer; font-weight:600; color:var(--text-primary);">💎 挖爆款</label>
+
+                <select id="max-subs-select"
+                    style="font-size:12px; padding:4px; margin-left:5px; width:auto; border:none; background:transparent;"
+                    disabled title="最高粉丝数限制">
+                    <option value="10000">Limit: 1万粉</option>
+                    <option value="50000" selected>Limit: 5万粉</option>
+                    <option value="100000">Limit: 10万粉</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Logic to enable/disable select -->
+    <script>
+        document.getElementById('viral-mode-check').addEventListener('change', (e) => {
+            const select = document.getElementById('max-subs-select');
+            select.disabled = !e.target.checked;
+            select.style.opacity = e.target.checked ? '1' : '0.5';
+        });
+    </script>
+
+    <!-- Help Modal Removed -->
+
+    <!-- Physics World Render (Debug usually, but we keep it empty or simple) -->
+    <!-- We will rely on DOM elements for visuals, but Canvas for mouse interaction reference -->
+    <div id="world-container"></div>
+
+    <!-- DOM Elements synchronized with Physics bodies -->
+    <div id="scroll-wrapper">
+        <div id="cards-container"></div>
+        <button id="load-more-btn">加载更多 (Load More)</button>
+    </div>
+
+    <div id="loading" class="loading-overlay">Loading...</div>
+
+    <script>
+        // =========================================
+        // Configuration
+        // =========================================
+        let API_KEY = (localStorage.getItem('yt_api_key') || '').trim();
+        let nextPageToken = ''; // Store pagination token
+
+        // Initialize Theme
+        const themeStore = localStorage.getItem('theme') || 'dark';
+        if (themeStore === 'light') {
+            document.body.classList.add('light-mode');
+            const btn = document.getElementById('theme-toggle-btn');
+            if (btn) btn.innerText = '☀️';
+        }
+
+        // Theme Toggle Handler
+        document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            const isLight = document.body.classList.contains('light-mode');
+            localStorage.setItem('theme', isLight ? 'light' : 'dark');
+            document.getElementById('theme-toggle-btn').innerText = isLight ? '☀️' : '🌙';
+        });
+
+        const CARD_WIDTH = 280;
+        const CARD_HEIGHT = 260; // Fixed height for physics simplicity
+
+        // Matter.js Aliases
+        const Engine = Matter.Engine,
+            Render = Matter.Render,
+            Runner = Matter.Runner,
+            World = Matter.World,
+            Bodies = Matter.Bodies,
+            Body = Matter.Body,
+            Composite = Matter.Composite,
+            Events = Matter.Events,
+            Mouse = Matter.Mouse,
+            MouseConstraint = Matter.MouseConstraint;
+
+        // Global State (Cleaned)
+        // let engine, render, runner; // Not used
+        // let elements = []; // Not used
+        // let isDragging = false; // Not used
+        // let dragStartTime = 0; // Not used
+
+        // =========================================
+        // =========================================
+        // 1. (Removed) Physics Engine Setup
+        // =========================================
+        // Physics code removed for standard grid layout
+
+        // =========================================
+        // 2. (Removed) DOM <-> Physics Synchronization
+        // =========================================
+        // (Removed)
+
+        // =========================================
+        // 3. YouTube API Logic
+        // =========================================
+
+        // Helper: Number Formatter (e.g. 1.2M)
+        function formatViews(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num;
+        }
+
+        // Helper: Parse ISO 8601 Duration (e.g. PT1H2M10S)
+        function parseDuration(duration) {
+            const match = duration.match(/PT(\d+H)?(\d+M)?(\d+S)?/);
+            const hours = (match[1] || '').replace('H', '');
+            const minutes = (match[2] || '').replace('M', '');
+            const seconds = (match[3] || '').replace('S', '');
+
+            let totalSeconds = 0;
+            if (hours) totalSeconds += parseInt(hours) * 3600;
+            if (minutes) totalSeconds += parseInt(minutes) * 60;
+            if (seconds) totalSeconds += parseInt(seconds);
+
+            // Formatting
+            const h = hours ? hours + ':' : '';
+            const m = minutes ? (hours && minutes.length < 2 ? '0' + minutes : minutes) : '0';
+            const s = seconds ? (seconds.length < 2 ? '0' + seconds : seconds) : '00';
+
+            return {
+                totalSeconds,
+                formatted: `${h}${m}:${s}`.replace(/^0:/, '') // simple fix for < 10min
+            };
+        }
+
+        // Step A: Search
+        async function fetchVideoIds(query, publishedAfter, order, duration, pageToken = '') {
+            let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=50&q=${encodeURIComponent(query)}&key=${API_KEY}`;
+
+            if (publishedAfter) url += `&publishedAfter=${publishedAfter}`;
+            if (order) url += `&order=${order}`;
+            if (duration) url += `&videoDuration=${duration}`;
+            if (pageToken) url += `&pageToken=${pageToken}`;
+
+            // Mock logic for "this month/week" since API requires exact ISO date
+            // Fix: Align to Midnight to include the ENTIRE 7th or 30th day, avoiding "time of day" exclusions
+            if (publishedAfter === 'month' || publishedAfter === 'week' || publishedAfter === 'day') {
+                const d = new Date();
+                if (publishedAfter === 'month') d.setDate(d.getDate() - 30); // Use 30 days for month consistency
+                if (publishedAfter === 'week') d.setDate(d.getDate() - 7);
+                if (publishedAfter === 'day') d.setDate(d.getDate() - 1);
+
+                // Set to start of that day (00:00:00)
+                d.setHours(0, 0, 0, 0);
+
+                url = url.replace(/&publishedAfter=[^&]*/, ''); // remove default if any
+                url += `&publishedAfter=${d.toISOString()}`;
+            }
+
+            const response = await fetch(url);
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                const errorMessage = errorData.error?.message || response.statusText;
+                throw new Error('Search API Error: ' + errorMessage);
+            }
+            const data = await response.json();
+
+            // Return IDs AND new token
+            return {
+                ids: data.items.map(item => item.id.videoId),
+                nextPageToken: data.nextPageToken || ''
+            };
+        }
+
+        // Step B: Get Details
+        async function fetchVideoDetails(videoIds) {
+            if (!videoIds.length) return [];
+            const ids = videoIds.join(',');
+            const url = `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&id=${ids}&key=${API_KEY}`;
+
+            const response = await fetch(url);
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                const errorMessage = errorData.error?.message || response.statusText;
+                throw new Error('Videos API Error: ' + errorMessage);
+            }
+            const data = await response.json();
+
+            // Fix: Re-sort items to match the original ID order (API scrambles it)
+            const itemsMap = new Map(data.items.map(item => [item.id, item]));
+            return videoIds.map(id => itemsMap.get(id)).filter(item => item !== undefined);
+        }
+
+        // Step C: Get Channel Details (For Subscriber Count)
+        async function fetchChannelDetails(channelIds) {
+            if (!channelIds.length) return {};
+            const uniqueIds = [...new Set(channelIds)].join(',');
+            const url = `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${uniqueIds}&key=${API_KEY}`;
+
+            const response = await fetch(url);
+            if (!response.ok) return {}; // Fail silently to avoid breaking search
+
+            const data = await response.json();
+            // Map: channelId -> subscriberCount
+            const subMap = {};
+            data.items.forEach(item => {
+                subMap[item.id] = parseInt(item.statistics.subscriberCount || 0);
+            });
+            return subMap;
+        }
+
+        // Helper: Client-side Sort
+        function sortVideos(videos, sortType) {
+            if (sortType === 'viewCount') {
+                return videos.sort((a, b) => {
+                    const vA = parseInt(a.statistics.viewCount) || 0;
+                    const vB = parseInt(b.statistics.viewCount) || 0;
+                    return vB - vA; // Descending
+                });
+            } else if (sortType === 'date') {
+                return videos.sort((a, b) => {
+                    const dA = new Date(a.snippet.publishedAt);
+                    const dB = new Date(b.snippet.publishedAt);
+                    return dB - dA; // Descending
+                });
+            } else if (sortType === 'rating') {
+                return videos.sort((a, b) => {
+                    const lA = parseInt(a.statistics.likeCount) || 0;
+                    const lB = parseInt(b.statistics.likeCount) || 0;
+                    return lB - lA; // Descending
+                });
+            }
+            return videos; // Default / Relevance
+        }
+
+        // Main Handler
+        async function handleSearch() {
+            // Read from input directly now
+            const keyInput = document.getElementById('api-key-input');
+            API_KEY = keyInput.value.trim();
+            localStorage.setItem('yt_api_key', API_KEY); // Auto-save on search just in case
+
+            if (!API_KEY) {
+                alert('请先在上方输入框粘贴您的 YouTube Data API Key (v3)');
+                keyInput.focus();
+                return;
+            }
+
+            const query = document.getElementById('search-input').value;
+            const date = document.getElementById('date-select').value;
+            const sort = document.getElementById('sort-select').value;
+            const durationRaw = document.getElementById('duration-select').value;
+
+            if (!query) return;
+
+            showLoading(true);
+            try {
+                // Clear old items
+                clearWorld();
+
+                // Logic: Handle Custom "shorts-9-16" mode
+                let apiDuration = durationRaw;
+                let isShortsMode = false;
+
+                if (durationRaw === 'shorts-9-16') {
+                    apiDuration = 'short'; // Map to API allowed value
+                    isShortsMode = true;
+                }
+
+                // Toggle CSS Class on Container
+                const container = document.getElementById('cards-container');
+                if (isShortsMode) {
+                    container.classList.add('shorts-mode');
+                } else {
+                    container.classList.remove('shorts-mode');
+                }
+
+                // Reset Token
+                nextPageToken = '';
+
+                // Step 1: Search IDs
+                const result = await fetchVideoIds(query, date, sort, apiDuration);
+                const videoIds = result.ids;
+                nextPageToken = result.nextPageToken;
+
+                // Toggle Load More Button
+                const loadMoreBtn = document.getElementById('load-more-btn');
+                loadMoreBtn.style.display = nextPageToken ? 'block' : 'none';
+
+                // Step 2: Get Details (Views, etc)
+                let videos = await fetchVideoDetails(videoIds);
+
+                // --- NEW: Viral Mode Logic ---
+                const isViralMode = document.getElementById('viral-mode-check').checked;
+                const maxSubs = parseInt(document.getElementById('max-subs-select').value) || 50000;
+
+                if (isViralMode) {
+                    // Fetch Channel Stats
+                    const channelIds = videos.map(v => v.snippet.channelId);
+                    const subMap = await fetchChannelDetails(channelIds);
+
+                    // Filter & Calculate Score
+                    videos = videos.filter(video => {
+                        const channelId = video.snippet.channelId;
+                        const subs = subMap[channelId] || 0;
+                        const views = parseInt(video.statistics.viewCount) || 0;
+
+                        // Attach data for rendering
+                        video.customSubs = subs;
+                        video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
+
+                        // Filter Condition: Must be under Sub Limit (Viral condition is implicit in sorting or just being here)
+                        // Use < MaxSubs to filter. 
+                        return subs < maxSubs;
+                    });
+
+                    if (videos.length === 0) {
+                        const msg = document.createElement('div');
+                        msg.innerHTML = '<p style="color:#aaa; text-align:center; padding: 20px;">此页未发现符合条件的“低粉爆款”，请尝试加载更多...</p>';
+                        container.appendChild(msg);
+                    }
+                }
+
+                // Filter Strict Shorts if in Shorts Mode (<= 75s to allow buffer)
+                if (isShortsMode) {
+                    videos = videos.filter(video => {
+                        const d = parseDuration(video.contentDetails.duration);
+                        return d.totalSeconds <= 75;
+                    });
+                    if (videos.length === 0) {
+                        alert('未找到符合条件的 Shorts 短视频，请尝试更通用的关键词。');
+                    }
+                }
+
+                // Strict Client-Side Sort
+                videos = sortVideos(videos, sort);
+
+                // Step 3: Render
+                spawnCards(videos);
+
+            } catch (error) {
+                console.error(error);
+                alert('API Error: ' + error.message + '\n\nMake sure your API Key is valid and has "YouTube Data API v3" enabled.');
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        async function handleLoadMore() {
+            if (!nextPageToken) return;
+
+            const button = document.getElementById('load-more-btn');
+            button.innerText = '加载中...';
+            button.disabled = true;
+
+            const query = document.getElementById('search-input').value;
+            const date = document.getElementById('date-select').value;
+            const sort = document.getElementById('sort-select').value;
+            const durationRaw = document.getElementById('duration-select').value;
+            let apiDuration = durationRaw === 'shorts-9-16' ? 'short' : durationRaw;
+            let isShortsMode = durationRaw === 'shorts-9-16';
+
+            try {
+                // Step 1: Search IDs with Token
+                const result = await fetchVideoIds(query, date, sort, apiDuration, nextPageToken);
+                const videoIds = result.ids;
+                nextPageToken = result.nextPageToken;
+
+                // Toggle Button
+                button.style.display = nextPageToken ? 'block' : 'none';
+
+                // Step 2: Get Details
+                let videos = await fetchVideoDetails(videoIds);
+
+                // --- NEW: Viral Mode Logic (Load More) ---
+                const isViralMode = document.getElementById('viral-mode-check').checked;
+                const maxSubs = parseInt(document.getElementById('max-subs-select').value) || 50000;
+
+                if (isViralMode) {
+                    const channelIds = videos.map(v => v.snippet.channelId);
+                    const subMap = await fetchChannelDetails(channelIds);
+
+                    videos = videos.filter(video => {
+                        const channelId = video.snippet.channelId;
+                        const subs = subMap[channelId] || 0;
+                        const views = parseInt(video.statistics.viewCount) || 0;
+
+                        video.customSubs = subs;
+                        video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
+
+                        return subs < maxSubs;
+                    });
+                }
+
+                // Filter Shorts
+                if (isShortsMode) {
+                    videos = videos.filter(video => {
+                        const d = parseDuration(video.contentDetails.duration);
+                        return d.totalSeconds <= 75;
+                    });
+                }
+
+                // Strict Client-Side Sort
+                videos = sortVideos(videos, sort);
+
+                // Step 3: Render (Append)
+                spawnCards(videos);
+
+            } catch (error) {
+                console.error(error);
+                alert('Load More Error: ' + error.message);
+            } finally {
+                button.innerText = '加载更多 (Load More)';
+                button.disabled = false;
+            }
+        }
+
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'flex' : 'none';
+        }
+
+        // =========================================
+        // 4. Content Spawning
+        // =========================================
+        function clearWorld() {
+            // Remove DOM Elements
+            const container = document.getElementById('cards-container');
+            container.innerHTML = '';
+        }
+
+        function spawnCards(videos) {
+            const container = document.getElementById('cards-container');
+
+            videos.forEach((video) => {
+                // Parse Duration
+                const durationObj = parseDuration(video.contentDetails.duration);
+                const isShort = durationObj.totalSeconds <= 75;
+                // YouTube Shorts rule of thumb <= 60s, typically vertical but we can only guess duration here
+
+                // Choose best thumbnail quality
+                const thumbnails = video.snippet.thumbnails;
+                const bestThumb = thumbnails.maxres || thumbnails.standard || thumbnails.high || thumbnails.medium;
+
+                // 1. Create DOM Element
+                // Viral Badge Logic
+                let viralBadge = '';
+                if (video.customViralScore && video.customViralScore > 1.0) {
+                    viralBadge = `<div class="viral-badge" style="position:absolute; top:8px; left:8px; background:var(--viral-badge); color:#000; font-size:10px; font-weight:800; padding:3px 6px; border-radius:4px; z-index:5; box-shadow:0 2px 5px rgba(0,0,0,0.3);">
+                        💎 ${video.customViralScore}x 爆款
+                     </div>`;
+                }
+
+                // Append Subs to Channel Name if available
+                let channelText = video.snippet.channelTitle;
+                if (video.customSubs !== undefined) {
+                    const subsFmt = formatViews(video.customSubs);
+                    channelText += ` (👤 ${subsFmt})`;
+                }
+
+                const card = document.createElement('div');
+                card.className = 'video-card';
+                card.innerHTML = `
+                    <div style="position:relative; width:100%; height:157px;">
+                        ${viralBadge}
+                        <img class="card-thumb" src="${bestThumb.url}" alt="thumb">
+                        <span class="duration-badge">${durationObj.formatted}</span>
+                        ${isShort ? '<span class="shorts-badge">SHORTS</span>' : ''}
+                    </div>
+                    <div class="card-info">
+                        <div class="channel-name" title="${channelText}">${channelText}</div>
+                        <div class="card-title">${video.snippet.title}</div>
+                        <div class="card-meta">
+                            <span>👀 ${formatViews(video.statistics.viewCount)}</span>
+                            <span>${new Date(video.snippet.publishedAt).toLocaleDateString()}</span>
+                        </div>
+                    </div>
+                `;
+
+                // Interaction: Click URL
+                card.addEventListener('click', () => {
+                    window.open(`https://www.youtube.com/watch?v=${video.id}`, '_blank');
+                });
+
+                container.appendChild(card);
+            });
+        }
+
+        // =========================================
+        // Bootstrap
+        // =========================================
+
+        // =========================================
+        // Bootstrap
+        // =========================================
+        window.addEventListener('load', () => {
+            // Init Key from storage
+            const keyInput = document.getElementById('api-key-input');
+            if (API_KEY) keyInput.value = API_KEY;
+
+            // Auto-save key on input
+            keyInput.addEventListener('input', () => {
+                API_KEY = keyInput.value.trim();
+                localStorage.setItem('yt_api_key', API_KEY);
+            });
+
+            document.getElementById('search-btn').addEventListener('click', handleSearch);
+            document.getElementById('load-more-btn').addEventListener('click', handleLoadMore);
+
+            // Allow Enter key
+            document.getElementById('search-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') handleSearch();
+            });
+        });
+
+    </script>
+</body>
+
+</html>
