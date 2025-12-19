@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Zero-Gravity YouTube Explorer</title>
+    <title>YouTube 爆款挖掘机 (Viral Hunter)</title>
     <!-- Matter.js Physics Engine -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
     <style>
@@ -59,8 +59,37 @@
         }
 
         /* =========================================
-           2. Control Panel (Glassmorphism)
+           2. Header & Control Panel
            ========================================= */
+        #main-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 30px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--glass-border);
+            z-index: 1100;
+            position: relative;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .app-logo {
+            font-size: 20px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #FFD700 0%, #ff0000 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
         #control-panel {
             /* Changed from absolute to relative block */
             position: relative;
@@ -132,20 +161,59 @@
         /* Filter Row Specifics */
         .filter-row {
             display: flex;
-            gap: 15px;
-            justify-content: center;
-            flex-wrap: wrap;
-            /* Allow wrap on mobile */
-        }
-
-        .filter-row .input-group {
-            flex: 1;
-            min-width: 140px;
+            gap: 10px;
+            align-items: center;
+            flex-wrap: nowrap;
+            /* Try strictly horizontal first */
+            overflow-x: auto;
+            /* Scroll if too narrow */
+            padding-bottom: 5px;
+            /* For scrollbar breathing room */
         }
 
         .filter-row select {
-            width: 100%;
+            flex: 1;
+            min-width: 120px;
+            height: 42px;
+            /* Match inputs */
         }
+
+        .viral-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 0 12px;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            height: 42px;
+            min-width: fit-content;
+        }
+
+        .viral-group input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            accent-color: var(--accent-color);
+        }
+
+        .viral-group label {
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .viral-group select {
+            width: auto;
+            height: 30px;
+            border: none;
+            background: transparent;
+            font-size: 12px;
+            line-height: 1;
+            min-width: 80px;
+        }
+
 
         input,
         select {
@@ -450,10 +518,103 @@
             cursor: pointer;
             z-index: 3001;
         }
+
+        .lightbox-close {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            color: #fff;
+            font-size: 30px;
+            cursor: pointer;
+            z-index: 3001;
+        }
+
+        /* Tag Cloud Modal */
+        #tag-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 4000;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(5px);
+        }
+
+        #tag-modal.active {
+            display: flex;
+        }
+
+        .tag-content {
+            background: var(--card-bg);
+            color: var(--text-primary);
+            width: 90%;
+            max-width: 800px;
+            padding: 30px;
+            border-radius: 16px;
+            position: relative;
+            max-height: 80vh;
+            overflow-y: auto;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+        }
+
+        .tag-cloud-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 15px;
+            padding: 20px 0;
+        }
+
+        .tag-item {
+            cursor: pointer;
+            transition: transform 0.2s, color 0.2s;
+            line-height: 1;
+        }
+
+        .tag-item:hover {
+            transform: scale(1.1);
+            color: var(--accent-color);
+        }
     </style>
 </head>
 
 <body>
+
+    <!-- Header -->
+    <header id="main-header">
+        <div class="header-left">
+            <div class="app-logo">🚀 YouTube 爆款挖掘机</div>
+        </div>
+
+        <div class="header-right" style="display:flex; align-items:center;">
+            <!-- Theme Toggle (Moved here) -->
+            <button id="theme-toggle-btn"
+                style="background:none; border:none; cursor:pointer; font-size:24px; transition: transform 0.2s; color: var(--text-primary); margin-right: 15px;"
+                title="切换亮/暗模式" onmouseover="this.style.transform='scale(1.2)'"
+                onmouseout="this.style.transform='scale(1)'">
+                ☀️
+            </button>
+
+            <!-- Export Button -->
+            <button id="export-btn"
+                style="background:var(--accent-color); color:white; border:none; padding:8px 16px; border-radius:8px; font-weight:600; cursor:pointer; font-size:14px; display:flex; align-items:center; gap:5px; margin-right:10px;"
+                title="导出当前结果为 CSV 表格">
+                📥 导 出
+            </button>
+
+            <!-- Tag Cloud Button -->
+            <button id="cloud-btn"
+                style="background:linear-gradient(135deg, #00C9FF, #92FE9D); color:#000; border:none; padding:8px 16px; border-radius:8px; font-weight:700; cursor:pointer; font-size:14px; display:flex; align-items:center; gap:5px;"
+                title="查看爆款词云">
+                ☁️ 词 云
+            </button>
+        </div>
+    </header>
 
     <!-- Control Panel -->
     <div id="control-panel">
@@ -469,13 +630,7 @@
             </div>
         </div>
 
-        <!-- Theme Toggle (Absolute Top Right) -->
-        <button id="theme-toggle-btn"
-            style="position: absolute; top: 20px; right: 20px; background:none; border:none; cursor:pointer; font-size:24px; z-index: 2000; transition: transform 0.2s;"
-            title="切换亮/暗模式" onmouseover="this.style.transform='scale(1.2)'"
-            onmouseout="this.style.transform='scale(1)'">
-            🌙
-        </button>
+        <!-- Theme Toggle Moved to Header -->
 
         <!-- Row 2: Search Bar -->
         <div class="search-row">
@@ -483,50 +638,50 @@
             <button id="search-btn">🔍 搜 索</button>
         </div>
 
-        <!-- Row 3: Filters -->
-        <div class="filter-row">
-            <div class="input-group">
-                <select id="date-select" title="发布时间">
-                    <option value="">📅 所有时间</option>
-                    <option value="day">🌅 近一天</option>
-                    <option value="2024-01-01T00:00:00Z">今年内</option>
-                    <option value="month">本月内</option>
-                    <option value="week">本周内</option>
-                </select>
-            </div>
+        <!-- Row 3: Filters (Unified Layout) -->
+        <div class="filter-row" style="margin-top:15px;">
+            <!-- 1. Date -->
+            <select id="date-select" title="发布时间">
+                <option value="">📅 所有时间</option>
+                <option value="day">🌅 近一天</option>
+                <option value="2024-01-01T00:00:00Z">今年内</option>
+                <option value="month">本月内</option>
+                <option value="week">本周内</option>
+            </select>
 
-            <div class="input-group">
-                <select id="duration-select" title="视频时长">
-                    <option value="">⏱️ 所有时长</option>
-                    <option value="shorts-9-16">📱 Shorts 竖屏模式</option>
-                    <option value="short">⚡ 短视频 (&lt; 4分)</option>
-                    <option value="medium">📹 中等 (4-20分)</option>
-                    <option value="long">📼 长视频 (&gt; 20分)</option>
-                </select>
-            </div>
+            <!-- 2. Duration -->
+            <select id="duration-select" title="视频时长">
+                <option value="">⏱️ 不限时长</option>
+                <option value="short">⚡ 4分钟内</option>
+                <option value="medium">🎬 4-20分钟</option>
+                <option value="long">📽️ 20分钟+</option>
+                <option value="shorts-9-16">📱 Shorts (竖屏)</option>
+            </select>
 
-            <div class="input-group">
-                <select id="sort-select" title="排序方式">
-                    <option value="relevance">🎯 相关度排序</option>
-                    <option value="viewCount">🔥 播放量最高</option>
-                    <option value="date">🆕 最新发布</option>
-                    <option value="rating">⭐ 评分最高</option>
-                </select>
-            </div>
+            <!-- 3. Sort -->
+            <select id="sort-select" title="排序方式">
+                <option value="relevance">🎯 相关度排序</option>
+                <option value="viewCount">🔥 播放量最高</option>
+                <option value="engagement">🤝 互动率最高 (New)</option>
+                <option value="date">🆕 最新发布</option>
+                <option value="rating">⭐ 评分最高</option>
+            </select>
 
-            <!-- New: Underdog Viral Mode -->
-            <div class="input-group"
-                style="display:flex; align-items:center; gap:5px; background:var(--glass-bg); padding:0 10px; border-radius:8px; border:1px solid var(--glass-border);">
-                <input type="checkbox" id="viral-mode-check" style="width:auto; margin:0;" title="启用低粉爆款挖掘模式">
-                <label for="viral-mode-check"
-                    style="font-size:12px; cursor:pointer; font-weight:600; color:var(--text-primary);">💎 挖爆款</label>
+            <!-- 4. Max Results -->
+            <select id="max-results-select" title="抓取数量">
+                <option value="50">📦 50 条</option>
+                <option value="100">📦 100 条 (2x)</option>
+                <option value="200">📦 200 条 (4x)</option>
+            </select>
 
-                <select id="max-subs-select"
-                    style="font-size:12px; padding:4px; margin-left:5px; width:auto; border:none; background:transparent;"
-                    disabled title="最高粉丝数限制">
-                    <option value="10000">Limit: 1万粉</option>
-                    <option value="50000" selected>Limit: 5万粉</option>
-                    <option value="100000">Limit: 10万粉</option>
+            <!-- 5. Underdog Viral Mode (Grouped) -->
+            <div class="viral-group">
+                <input type="checkbox" id="viral-mode-check" title="启用低粉爆款挖掘模式">
+                <label for="viral-mode-check">💎 挖爆款</label>
+                <select id="max-subs-select" disabled title="最高粉丝数限制">
+                    <option value="10000">&lt; 1万粉</option>
+                    <option value="50000" selected>&lt; 5万粉</option>
+                    <option value="100000">&lt; 10万粉</option>
                 </select>
             </div>
         </div>
@@ -542,6 +697,16 @@
     </script>
 
     <!-- Help Modal Removed -->
+
+    <!-- Tag Cloud Modal -->
+    <div id="tag-modal">
+        <div class="tag-content">
+            <span class="close-help" style="top:15px; right:20px; color:var(--text-primary);"
+                onclick="document.getElementById('tag-modal').classList.remove('active')">✖</span>
+            <h2 style="margin-bottom:20px;">☁️ 爆款词云 (Topic Cloud)</h2>
+            <div id="tag-cloud-render" class="tag-cloud-container"></div>
+        </div>
+    </div>
 
     <!-- Physics World Render (Debug usually, but we keep it empty or simple) -->
     <!-- We will rely on DOM elements for visuals, but Canvas for mouse interaction reference -->
@@ -559,11 +724,15 @@
         // =========================================
         // Configuration
         // =========================================
+        // Result Storage for Export
+        let currentKeywords = '';
+        let allFetchedVideos = [];
+
         let API_KEY = (localStorage.getItem('yt_api_key') || '').trim();
         let nextPageToken = ''; // Store pagination token
 
         // Initialize Theme
-        const themeStore = localStorage.getItem('theme') || 'dark';
+        const themeStore = localStorage.getItem('theme') || 'light'; // Default to LIGHT now
         if (themeStore === 'light') {
             document.body.classList.add('light-mode');
             const btn = document.getElementById('theme-toggle-btn');
@@ -623,7 +792,10 @@
 
         // Helper: Parse ISO 8601 Duration (e.g. PT1H2M10S)
         function parseDuration(duration) {
+            if (!duration) return { totalSeconds: 0, formatted: '0:00' }; // Safety
             const match = duration.match(/PT(\d+H)?(\d+M)?(\d+S)?/);
+            if (!match) return { totalSeconds: 0, formatted: '0:00' }; // Safety for "P0D" etc.
+
             const hours = (match[1] || '').replace('H', '');
             const minutes = (match[2] || '').replace('M', '');
             const seconds = (match[3] || '').replace('S', '');
@@ -740,6 +912,18 @@
                     const lB = parseInt(b.statistics.likeCount) || 0;
                     return lB - lA; // Descending
                 });
+            } else if (sortType === 'engagement') {
+                return videos.sort((a, b) => {
+                    const vA = parseInt(a.statistics.viewCount) || 1;
+                    const iA = (parseInt(a.statistics.likeCount) || 0) + (parseInt(a.statistics.commentCount) || 0);
+                    const rA = iA / vA;
+
+                    const vB = parseInt(b.statistics.viewCount) || 1;
+                    const iB = (parseInt(b.statistics.likeCount) || 0) + (parseInt(b.statistics.commentCount) || 0);
+                    const rB = iB / vB;
+
+                    return rB - rA; // Descending
+                });
             }
             return videos; // Default / Relevance
         }
@@ -758,16 +942,25 @@
             }
 
             const query = document.getElementById('search-input').value;
+            currentKeywords = query.replace(/\s+/g, '_'); // Store for filename
             const date = document.getElementById('date-select').value;
             const sort = document.getElementById('sort-select').value;
             const durationRaw = document.getElementById('duration-select').value;
+            const isViralMode = document.getElementById('viral-mode-check').checked;
+            const maxSubs = document.getElementById('max-subs-select').value;
+            const maxResults = document.getElementById('max-results-select').value;
+
+            // Save History
+            const historyObj = { query, date, sort, durationRaw, isViralMode, maxSubs, maxResults };
+            localStorage.setItem('yt_search_history', JSON.stringify(historyObj));
 
             if (!query) return;
 
             showLoading(true);
             try {
-                // Clear old items
+                // Clear old items & Data
                 clearWorld();
+                allFetchedVideos = []; // RESET DATA
 
                 // Logic: Handle Custom "shorts-9-16" mode
                 let apiDuration = durationRaw;
@@ -789,21 +982,38 @@
                 // Reset Token
                 nextPageToken = '';
 
-                // Step 1: Search IDs
-                const result = await fetchVideoIds(query, date, sort, apiDuration);
-                const videoIds = result.ids;
-                nextPageToken = result.nextPageToken;
+                // Step 1: Deep Search Loop (IDs)
+                const requestedMaxResults = parseInt(document.getElementById('max-results-select').value) || 50;
+                let accumulatedIds = [];
+                let pagesToFetch = Math.ceil(requestedMaxResults / 50);
 
-                // Toggle Load More Button
-                const loadMoreBtn = document.getElementById('load-more-btn');
-                loadMoreBtn.style.display = nextPageToken ? 'block' : 'none';
+                // Show progressive loading
+                document.getElementById('loading').innerText = `正在挖掘第 1 / ${pagesToFetch} 页...`;
+
+                for (let i = 0; i < pagesToFetch; i++) {
+                    const result = await fetchVideoIds(query, date, sort, apiDuration, nextPageToken);
+                    accumulatedIds = accumulatedIds.concat(result.ids);
+                    nextPageToken = result.nextPageToken;
+
+                    // Update Loading Text
+                    if (i < pagesToFetch - 1 && nextPageToken) {
+                        document.getElementById('loading').innerText = `正在挖掘第 ${i + 2} / ${pagesToFetch} 页...`;
+                    }
+
+                    if (!nextPageToken) break; // No more results
+                }
 
                 // Step 2: Get Details (Views, etc)
-                let videos = await fetchVideoDetails(videoIds);
+                // Batch chunks of 50 to respect API limit for videos endpoint
+                let videos = [];
+                for (let i = 0; i < accumulatedIds.length; i += 50) {
+                    const chunk = accumulatedIds.slice(i, i + 50);
+                    const chunkVideos = await fetchVideoDetails(chunk);
+                    videos = videos.concat(chunkVideos);
+                }
 
                 // --- NEW: Viral Mode Logic ---
-                const isViralMode = document.getElementById('viral-mode-check').checked;
-                const maxSubs = parseInt(document.getElementById('max-subs-select').value) || 50000;
+                // Variables isViralMode and maxSubs are already defined at top of function
 
                 if (isViralMode) {
                     // Fetch Channel Stats
@@ -820,9 +1030,9 @@
                         video.customSubs = subs;
                         video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
 
-                        // Filter Condition: Must be under Sub Limit (Viral condition is implicit in sorting or just being here)
-                        // Use < MaxSubs to filter. 
-                        return subs < maxSubs;
+                        // Filter Condition: Must be under Sub Limit
+                        const limit = parseInt(maxSubs) || 50000;
+                        return subs < limit;
                     });
 
                     if (videos.length === 0) {
@@ -845,6 +1055,13 @@
 
                 // Strict Client-Side Sort
                 videos = sortVideos(videos, sort);
+
+                // Store to Global List
+                allFetchedVideos = allFetchedVideos.concat(videos);
+
+                // Toggle Load More Button (Only show if we have a Next Token and stopped)
+                const loadMoreBtn = document.getElementById('load-more-btn');
+                loadMoreBtn.style.display = nextPageToken ? 'block' : 'none';
 
                 // Step 3: Render
                 spawnCards(videos);
@@ -914,6 +1131,9 @@
                 // Strict Client-Side Sort
                 videos = sortVideos(videos, sort);
 
+                // Append to Global List
+                allFetchedVideos = allFetchedVideos.concat(videos);
+
                 // Step 3: Render (Append)
                 spawnCards(videos);
 
@@ -927,7 +1147,9 @@
         }
 
         function showLoading(show) {
-            document.getElementById('loading').style.display = show ? 'flex' : 'none';
+            const el = document.getElementById('loading');
+            el.style.display = show ? 'flex' : 'none';
+            if (show) el.innerText = 'Loading...';
         }
 
         // =========================================
@@ -984,6 +1206,10 @@
                             <span>👀 ${formatViews(video.statistics.viewCount)}</span>
                             <span>${new Date(video.snippet.publishedAt).toLocaleDateString()}</span>
                         </div>
+                        <div class="card-meta" style="margin-top:2px; color:var(--accent-color); font-weight:600;">
+                            <span>👍 ${formatViews(video.statistics.likeCount || 0)}</span>
+                            <span>🔥 ${(((parseInt(video.statistics.likeCount) || 0) + (parseInt(video.statistics.commentCount) || 0)) / (parseInt(video.statistics.viewCount) || 1) * 100).toFixed(1)}% Rate</span>
+                        </div>
                     </div>
                 `;
 
@@ -1021,6 +1247,143 @@
             document.getElementById('search-input').addEventListener('keypress', (e) => {
                 if (e.key === 'Enter') handleSearch();
             });
+        });
+
+
+
+        // Export CSV Function (Appended)
+        function exportToCSV() {
+            if (!allFetchedVideos || allFetchedVideos.length === 0) {
+                alert('暂无数据可导出，请先搜索视频。');
+                return;
+            }
+
+            // CSV Header
+            let csvContent = '\uFEFF'; // BOM for Excel UTF-8
+            csvContent += "Title,Channel,Subscribers,Views,Likes,Engagement Rate,Viral Score,Published Date,Video URL\n";
+
+            // CSV Rows
+            allFetchedVideos.forEach(v => {
+                const title = `"${v.snippet.title.replace(/"/g, '""')}"`; // Escape quotes
+                const channel = `"${v.snippet.channelTitle.replace(/"/g, '""')}"`;
+                const subs = v.customSubs || 0;
+                const views = parseInt(v.statistics.viewCount) || 0;
+                const likes = parseInt(v.statistics.likeCount) || 0;
+                const comments = parseInt(v.statistics.commentCount) || 0;
+                const engRate = ((likes + comments) / (views || 1) * 100).toFixed(2) + '%';
+                const score = v.customViralScore || 0;
+                const date = v.snippet.publishedAt.split('T')[0];
+                const url = `https://www.youtube.com/watch?v=${v.id}`;
+
+                csvContent += `${title},${channel},${subs},${views},${likes},${engRate},${score},${date},${url}\n`;
+            });
+
+            // Create Download Link
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            const filename = `YouTube_Viral_Export_${currentKeywords || 'results'}_${new Date().toISOString().slice(0, 10)}.csv`;
+
+            link.setAttribute("href", url);
+            link.setAttribute("download", filename);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Tag Cloud Logic
+        function generateTagCloud() {
+            if (!allFetchedVideos || allFetchedVideos.length === 0) {
+                alert('暂无数据，请先搜索视频。');
+                return;
+            }
+
+            const tagMap = {};
+            allFetchedVideos.forEach(v => {
+                if (v.snippet.tags) {
+                    v.snippet.tags.forEach(tag => {
+                        const t = tag.toLowerCase();
+                        tagMap[t] = (tagMap[t] || 0) + 1;
+                    });
+                }
+            });
+
+            // Convert to array and sort
+            const sortedTags = Object.keys(tagMap).map(tag => ({ tag, count: tagMap[tag] }))
+                .sort((a, b) => b.count - a.count)
+                .slice(0, 40); // Top 40
+
+            if (sortedTags.length === 0) {
+                alert('当前视频没有标签数据。');
+                return;
+            }
+
+            const container = document.getElementById('tag-cloud-render');
+            container.innerHTML = '';
+
+            // Normalize size
+            const max = sortedTags[0].count;
+            const min = sortedTags[sortedTags.length - 1].count;
+
+            sortedTags.forEach(item => {
+                const span = document.createElement('span');
+                span.innerText = item.tag;
+                span.className = 'tag-item';
+
+                // Simple weighting: 12px to 36px
+                const size = 12 + ((item.count - min) / (max - min || 1)) * 24;
+
+                // Randomish color based on hash
+                const hue = (item.tag.length * 50) % 360;
+
+                span.style.fontSize = `${size}px`;
+                span.style.color = `hsl(${hue}, 70%, 60%)`;
+
+                // Click to search filter
+                span.onclick = () => {
+                    document.getElementById('search-input').value = item.tag;
+                    document.getElementById('tag-modal').classList.remove('active');
+                    handleSearch();
+                };
+
+                container.appendChild(span);
+            });
+
+            document.getElementById('tag-modal').classList.add('active');
+        }
+
+        // Late Binding
+        window.addEventListener('load', () => {
+            const exportBtn = document.getElementById('export-btn');
+            if (exportBtn) exportBtn.addEventListener('click', exportToCSV);
+
+            const cloudBtn = document.getElementById('cloud-btn');
+            if (cloudBtn) cloudBtn.addEventListener('click', generateTagCloud);
+
+            // Restore History
+            try {
+                const historyRaw = localStorage.getItem('yt_search_history');
+                if (historyRaw) {
+                    const h = JSON.parse(historyRaw);
+                    if (h.query) document.getElementById('search-input').value = h.query;
+                    if (h.date) document.getElementById('date-select').value = h.date;
+                    if (h.sort) document.getElementById('sort-select').value = h.sort;
+                    if (h.durationRaw) document.getElementById('duration-select').value = h.durationRaw;
+
+                    const viralCheck = document.getElementById('viral-mode-check');
+                    const maxSubsSel = document.getElementById('max-subs-select');
+                    if (h.isViralMode !== undefined) {
+                        viralCheck.checked = h.isViralMode;
+                        maxSubsSel.disabled = !h.isViralMode;
+                        maxSubsSel.style.opacity = h.isViralMode ? '1' : '0.5';
+                    }
+                    if (h.maxSubs) maxSubsSel.value = h.maxSubs;
+                    if (h.maxResults) document.getElementById('max-results-select').value = h.maxResults;
+                }
+            } catch (e) {
+                console.warn('History Restore Failed', e);
+            }
         });
 
     </script>
