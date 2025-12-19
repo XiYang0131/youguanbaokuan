@@ -13,29 +13,38 @@
            ========================================= */
         :root {
             /* Dark Mode (Default) */
-            --bg-color: #1a1a1a;
+            --bg-color: #0f0f12;
+            /* Deeper black/purple tint */
+            --bg-gradient: radial-gradient(circle at 15% 50%, rgba(255, 0, 0, 0.08), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(255, 215, 0, 0.05), transparent 25%);
+            --grid-color: rgba(255, 255, 255, 0.03);
+
             --text-primary: #ffffff;
             --text-secondary: #b3b3b3;
             --accent-color: #ff0000;
-            --card-bg: #2a2a2a;
-            --glass-bg: rgba(42, 42, 42, 0.7);
-            --glass-border: rgba(255, 255, 255, 0.1);
-            --input-bg: rgba(0, 0, 0, 0.2);
+            --card-bg: #1e1e24;
+            /* Slightly blue-ish grey */
+            --glass-bg: rgba(20, 20, 25, 0.75);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --input-bg: rgba(0, 0, 0, 0.3);
             --viral-badge: linear-gradient(135deg, #FFD700, #FFaa00);
             --font-main: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
         }
 
         body.light-mode {
             /* Light Mode Overrides */
-            --bg-color: #f0f2f5;
+            --bg-color: #f8f9fa;
+            --bg-gradient: radial-gradient(circle at 10% 20%, rgba(255, 50, 50, 0.05), transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(255, 200, 0, 0.1), transparent 40%);
+            --grid-color: rgba(0, 0, 0, 0.03);
+
             --text-primary: #1f1f1f;
             --text-secondary: #606060;
             --accent-color: #ff0000;
             --card-bg: #ffffff;
             --glass-bg: rgba(255, 255, 255, 0.85);
-            /* Frosty white */
-            --glass-border: rgba(0, 0, 0, 0.1);
-            --input-bg: rgba(255, 255, 255, 0.5);
+            --glass-border: rgba(0, 0, 0, 0.08);
+            --input-bg: rgba(240, 240, 245, 0.8);
             --viral-badge: linear-gradient(135deg, #FFD700, #FFaa00);
         }
 
@@ -43,6 +52,20 @@
             box-sizing: border-box;
             margin: 0;
             padding: 0;
+        }
+
+        @keyframes bg-drift {
+            0% {
+                background-position: 10% 40%, 90% 70%, 0 0;
+            }
+
+            50% {
+                background-position: 15% 50%, 85% 60%, 0 0;
+            }
+
+            100% {
+                background-position: 10% 40%, 90% 70%, 0 0;
+            }
         }
 
         body {
@@ -56,6 +79,18 @@
             height: 100vh;
             width: 100vw;
             position: relative;
+        }
+
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            /* Behind everything */
+            pointer-events: none;
+            /* Let clicks pass through */
         }
 
         /* =========================================
@@ -584,6 +619,7 @@
 </head>
 
 <body>
+    <canvas id="bg-canvas"></canvas>
 
     <!-- Header -->
     <header id="main-header">
@@ -651,11 +687,10 @@
 
             <!-- 2. Duration -->
             <select id="duration-select" title="视频时长">
+                <option value="shorts-9-16">📱 Shorts (竖屏)</option>
                 <option value="">⏱️ 不限时长</option>
-                <option value="short">⚡ 4分钟内</option>
                 <option value="medium">🎬 4-20分钟</option>
                 <option value="long">📽️ 20分钟+</option>
-                <option value="shorts-9-16">📱 Shorts (竖屏)</option>
             </select>
 
             <!-- 3. Sort -->
@@ -672,6 +707,8 @@
                 <option value="50">📦 50 条</option>
                 <option value="100">📦 100 条 (2x)</option>
                 <option value="200">📦 200 条 (4x)</option>
+                <option value="500">⛏️ 500 条 (10x)</option>
+                <option value="1000">🏗️ 1000 条 (20x)</option>
             </select>
 
             <!-- 5. Underdog Viral Mode (Grouped) -->
@@ -821,7 +858,12 @@
             let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=50&q=${encodeURIComponent(query)}&key=${API_KEY}`;
 
             if (publishedAfter) url += `&publishedAfter=${publishedAfter}`;
-            if (order) url += `&order=${order}`;
+
+            // Fix: 'engagement' is a client-side sort, not valid for API. Default to relevance.
+            let apiOrder = order;
+            if (order === 'engagement') apiOrder = 'relevance'; // Fetch by relevance first, then sort client-side
+
+            if (apiOrder) url += `&order=${apiOrder}`;
             if (duration) url += `&videoDuration=${duration}`;
             if (pageToken) url += `&pageToken=${pageToken}`;
 
@@ -1386,6 +1428,128 @@
             }
         });
 
+        // =========================================
+        // Particle Background System (Zero Gravity)
+        // =========================================
+        (function initParticles() {
+            const canvas = document.getElementById('bg-canvas');
+            const ctx = canvas.getContext('2d');
+            let width, height;
+            let particles = [];
+
+            // Configuration
+            const PARTICLE_COUNT = 80;
+            const CONNECT_DISTANCE = 150;
+            const MOUSE_DISTANCE = 200;
+
+            // Theme Colors (Dynamic)
+            function getThemeColors() {
+                const isLight = document.body.classList.contains('light-mode');
+                return {
+                    particle: isLight ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.3)',
+                    line: isLight ? 'rgba(0,0,0,' : 'rgba(255,255,255,'
+                };
+            }
+
+            // Mouse State
+            let mouse = { x: null, y: null };
+            window.addEventListener('mousemove', e => {
+                mouse.x = e.clientX;
+                mouse.y = e.clientY;
+            });
+            window.addEventListener('mouseout', () => {
+                mouse.x = null;
+                mouse.y = null;
+            });
+
+            // Resize
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = width;
+                canvas.height = height;
+            }
+            window.addEventListener('resize', resize);
+            resize();
+
+            // Particle Class
+            class Particle {
+                constructor() {
+                    this.x = Math.random() * width;
+                    this.y = Math.random() * height;
+                    this.vx = (Math.random() - 0.5) * 0.5; // Slow float
+                    this.vy = (Math.random() - 0.5) * 0.5;
+                    this.size = Math.random() * 2 + 1;
+                }
+
+                update() {
+                    this.x += this.vx;
+                    this.y += this.vy;
+
+                    // Bounce edges
+                    if (this.x < 0 || this.x > width) this.vx *= -1;
+                    if (this.y < 0 || this.y > height) this.vy *= -1;
+
+                    // Mouse Interaction (Zero Gravity Pull/Push - Subtle)
+                    if (mouse.x != null) {
+                        let dx = mouse.x - this.x;
+                        let dy = mouse.y - this.y;
+                        let distance = Math.sqrt(dx * dx + dy * dy);
+                        if (distance < MOUSE_DISTANCE) {
+                            const forceDirectionX = dx / distance;
+                            const forceDirectionY = dy / distance;
+                            const force = (MOUSE_DISTANCE - distance) / MOUSE_DISTANCE;
+                            const directionMultiplier = 0.02; // Strength
+                            this.vx += forceDirectionX * force * directionMultiplier;
+                            this.vy += forceDirectionY * force * directionMultiplier;
+                        }
+                    }
+                }
+
+                draw() {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fillStyle = getThemeColors().particle;
+                    ctx.fill();
+                }
+            }
+
+            // Init
+            for (let i = 0; i < PARTICLE_COUNT; i++) {
+                particles.push(new Particle());
+            }
+
+            // Animation Loop
+            function animate() {
+                ctx.clearRect(0, 0, width, height);
+                const theme = getThemeColors();
+
+                for (let i = 0; i < particles.length; i++) {
+                    particles[i].update();
+                    particles[i].draw();
+
+                    // Connect Lines
+                    for (let j = i; j < particles.length; j++) {
+                        let dx = particles[i].x - particles[j].x;
+                        let dy = particles[i].y - particles[j].y;
+                        let distance = Math.sqrt(dx * dx + dy * dy);
+
+                        if (distance < CONNECT_DISTANCE) {
+                            ctx.beginPath();
+                            let opacity = 1 - (distance / CONNECT_DISTANCE);
+                            ctx.strokeStyle = theme.line + (opacity * 0.15) + ')'; // faint lines
+                            ctx.lineWidth = 1;
+                            ctx.moveTo(particles[i].x, particles[i].y);
+                            ctx.lineTo(particles[j].x, particles[j].y);
+                            ctx.stroke();
+                        }
+                    }
+                }
+                requestAnimationFrame(animate);
+            }
+            animate();
+
+        })();
     </script>
 </body>
 
