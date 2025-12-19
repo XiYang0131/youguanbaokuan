@@ -707,8 +707,6 @@
                 <option value="50">📦 50 条</option>
                 <option value="100">📦 100 条 (2x)</option>
                 <option value="200">📦 200 条 (4x)</option>
-                <option value="500">⛏️ 500 条 (10x)</option>
-                <option value="1000">🏗️ 1000 条 (20x)</option>
             </select>
 
             <!-- 5. Underdog Viral Mode (Grouped) -->
@@ -853,6 +851,22 @@
             };
         }
 
+        // Helper: Relative Time (e.g. "2 Days", "5 Hours")
+        function formatRelativeTime(dateStr) {
+            const now = new Date();
+            const past = new Date(dateStr);
+            const diffMs = now - past;
+            const diffHrs = diffMs / (1000 * 60 * 60);
+
+            if (diffHrs < 1) return 'Just now';
+            if (diffHrs < 24) return Math.floor(diffHrs) + ' Hours';
+
+            // User requested "Only show time/days" and "No Weeks"
+            // So we return raw days count for everything else
+            const diffDays = Math.floor(diffHrs / 24);
+            return diffDays + ' Days';
+        }
+
         // Step A: Search
         async function fetchVideoIds(query, publishedAfter, order, duration, pageToken = '') {
             let url = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=50&q=${encodeURIComponent(query)}&key=${API_KEY}`;
@@ -891,8 +905,13 @@
             const data = await response.json();
 
             // Return IDs AND new token
+            // Fix: Filter out non-video items (channels/playlists) to maximize video yield
+            const validIds = data.items
+                .filter(item => item.id && item.id.videoId)
+                .map(item => item.id.videoId);
+
             return {
-                ids: data.items.map(item => item.id.videoId),
+                ids: validIds,
                 nextPageToken: data.nextPageToken || ''
             };
         }
@@ -919,18 +938,30 @@
         // Step C: Get Channel Details (For Subscriber Count)
         async function fetchChannelDetails(channelIds) {
             if (!channelIds.length) return {};
-            const uniqueIds = [...new Set(channelIds)].join(',');
-            const url = `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${uniqueIds}&key=${API_KEY}`;
 
-            const response = await fetch(url);
-            if (!response.ok) return {}; // Fail silently to avoid breaking search
-
-            const data = await response.json();
-            // Map: channelId -> subscriberCount
+            // Fix: Batch requests to avoid URL length limit (max 50 per call)
+            const uniqueIds = [...new Set(channelIds)];
             const subMap = {};
-            data.items.forEach(item => {
-                subMap[item.id] = parseInt(item.statistics.subscriberCount || 0);
-            });
+
+            for (let i = 0; i < uniqueIds.length; i += 50) {
+                const chunk = uniqueIds.slice(i, i + 50);
+                const idsParam = chunk.join(',');
+                const url = `https://www.googleapis.com/youtube/v3/channels?part=statistics&id=${idsParam}&key=${API_KEY}`;
+
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) continue; // Skip bad chunks
+
+                    const data = await response.json();
+                    if (data.items) {
+                        data.items.forEach(item => {
+                            subMap[item.id] = parseInt(item.statistics.subscriberCount || 0);
+                        });
+                    }
+                } catch (e) {
+                    console.warn('Channel fetch chunk failed', e);
+                }
+            }
             return subMap;
         }
 
@@ -1054,24 +1085,26 @@
                     videos = videos.concat(chunkVideos);
                 }
 
-                // --- NEW: Viral Mode Logic ---
+                // --- Universal Channel Stats (Fetch Always) ---
+                const channelIds = videos.map(v => v.snippet.channelId);
+                const subMap = await fetchChannelDetails(channelIds);
+
+                // Attach Sub Data to All Videos
+                videos.forEach(video => {
+                    const channelId = video.snippet.channelId;
+                    const subs = subMap[channelId] || 0;
+                    const views = parseInt(video.statistics.viewCount) || 0;
+                    video.customSubs = subs;
+                    video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
+                });
+
+                // --- Viral Mode Logic (Filtering Only) ---
                 // Variables isViralMode and maxSubs are already defined at top of function
 
                 if (isViralMode) {
-                    // Fetch Channel Stats
-                    const channelIds = videos.map(v => v.snippet.channelId);
-                    const subMap = await fetchChannelDetails(channelIds);
-
-                    // Filter & Calculate Score
+                    // Filter Mode
                     videos = videos.filter(video => {
-                        const channelId = video.snippet.channelId;
-                        const subs = subMap[channelId] || 0;
-                        const views = parseInt(video.statistics.viewCount) || 0;
-
-                        // Attach data for rendering
-                        video.customSubs = subs;
-                        video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
-
+                        const subs = video.customSubs;
                         // Filter Condition: Must be under Sub Limit
                         const limit = parseInt(maxSubs) || 50000;
                         return subs < limit;
@@ -1142,23 +1175,26 @@
                 // Step 2: Get Details
                 let videos = await fetchVideoDetails(videoIds);
 
-                // --- NEW: Viral Mode Logic (Load More) ---
+                // --- Universal Channel Stats (Fetch Always) ---
+                const channelIds = videos.map(v => v.snippet.channelId);
+                const subMap = await fetchChannelDetails(channelIds);
+
+                // Attach Sub Data
+                videos.forEach(video => {
+                    const channelId = video.snippet.channelId;
+                    const subs = subMap[channelId] || 0;
+                    const views = parseInt(video.statistics.viewCount) || 0;
+                    video.customSubs = subs;
+                    video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
+                });
+
+                // --- Viral Mode Logic (Filtering Only) ---
                 const isViralMode = document.getElementById('viral-mode-check').checked;
                 const maxSubs = parseInt(document.getElementById('max-subs-select').value) || 50000;
 
                 if (isViralMode) {
-                    const channelIds = videos.map(v => v.snippet.channelId);
-                    const subMap = await fetchChannelDetails(channelIds);
-
                     videos = videos.filter(video => {
-                        const channelId = video.snippet.channelId;
-                        const subs = subMap[channelId] || 0;
-                        const views = parseInt(video.statistics.viewCount) || 0;
-
-                        video.customSubs = subs;
-                        video.customViralScore = (subs > 0) ? (views / subs).toFixed(1) : 0;
-
-                        return subs < maxSubs;
+                        return video.customSubs < maxSubs;
                     });
                 }
 
@@ -1227,10 +1263,10 @@
 
                 // Append Subs to Channel Name if available
                 let channelText = video.snippet.channelTitle;
-                if (video.customSubs !== undefined) {
-                    const subsFmt = formatViews(video.customSubs);
-                    channelText += ` (👤 ${subsFmt})`;
-                }
+                // if (video.customSubs !== undefined) {
+                //     const subsFmt = formatViews(video.customSubs);
+                //     channelText += ` (👤 ${subsFmt})`;
+                // }
 
                 const card = document.createElement('div');
                 card.className = 'video-card';
@@ -1238,18 +1274,18 @@
                     <div style="position:relative; width:100%; height:157px;">
                         ${viralBadge}
                         <img class="card-thumb" src="${bestThumb.url}" alt="thumb">
-                        <span class="duration-badge">${durationObj.formatted}</span>
+                        <!-- <span class="duration-badge">${durationObj.formatted}</span> -->
                         ${isShort ? '<span class="shorts-badge">SHORTS</span>' : ''}
                     </div>
                     <div class="card-info">
                         <div class="channel-name" title="${channelText}">${channelText}</div>
                         <div class="card-title">${video.snippet.title}</div>
-                        <div class="card-meta">
+                        <div class="card-meta" style="color:var(--accent-color); font-weight:700;">
                             <span>👀 ${formatViews(video.statistics.viewCount)}</span>
-                            <span>${new Date(video.snippet.publishedAt).toLocaleDateString()}</span>
+                            <span>📅 ${formatRelativeTime(video.snippet.publishedAt)}</span>
                         </div>
-                        <div class="card-meta" style="margin-top:2px; color:var(--accent-color); font-weight:600;">
-                            <span>👍 ${formatViews(video.statistics.likeCount || 0)}</span>
+                        <div class="card-meta" style="margin-top:2px; color:var(--text-secondary); font-weight:400; font-size:12px;">
+                            <span>👤 ${formatViews(video.customSubs || 0)} Subs</span>
                             <span>🔥 ${(((parseInt(video.statistics.likeCount) || 0) + (parseInt(video.statistics.commentCount) || 0)) / (parseInt(video.statistics.viewCount) || 1) * 100).toFixed(1)}% Rate</span>
                         </div>
                     </div>
