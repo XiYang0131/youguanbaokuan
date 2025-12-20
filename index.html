@@ -851,7 +851,7 @@
             };
         }
 
-        // Helper: Relative Time (e.g. "2 Days", "5 Hours")
+        // Helper: Relative Time (e.g. "2 Days", "1000 Days")
         function formatRelativeTime(dateStr) {
             const now = new Date();
             const past = new Date(dateStr);
@@ -861,8 +861,7 @@
             if (diffHrs < 1) return 'Just now';
             if (diffHrs < 24) return Math.floor(diffHrs) + ' Hours';
 
-            // User requested "Only show time/days" and "No Weeks"
-            // So we return raw days count for everything else
+            // Strict Days for everything else
             const diffDays = Math.floor(diffHrs / 24);
             return diffDays + ' Days';
         }
